@@ -76,11 +76,80 @@ curl -X POST https://ALAMAT-HUB/api/hasil \
 ## Database
 
 SQLite bawaan Node (`node:sqlite`), satu file `data/hub.db`, tanpa server database terpisah. Perkiraan 8 MB untuk 3 tahun laporan 16 lantai.
-Jangan menyalin `hub.db` langsung saat Hub jalan, karena data terbaru masih ada di file `-wal`. Pakai `npm run cadangkan -- <folder>`: salinannya utuh walau Hub sedang jalan, dan 30 salinan terakhir disimpan.
+Jangan menyalin `hub.db` langsung saat Hub jalan, karena data terbaru masih ada di file `-wal`. Pakai `npm run cadangkan -- <folder>` (dengan Docker: `docker compose exec cadangan node scripts/cadangkan.mjs`): salinannya utuh walau Hub sedang jalan, dan 30 salinan terakhir disimpan.
 
-## Pasang Hub di Windows
+## Pasang Hub dengan Docker (Windows + WSL)
 
-Folder Hub boleh di mana saja (contoh di bawah `C:\wifi-hub`, bisa juga `D:\wifi-hub`). Semua perintah di bawah untuk **cmd**. Perintah service dan Task Scheduler dijalankan di cmd **Run as administrator**. Contoh memakai `D:\wifi-hub`, ganti kalau foldernya lain.
+Hub jalan di kontainer Docker di dalam Ubuntu WSL. Yang dipasang **Docker Engine** (gratis), bukan Docker Desktop. Docker Desktop wajib berlangganan untuk perusahaan besar dan baru menyala setelah ada yang login.
+Perintah `bat` diketik di **cmd** Windows, perintah `bash` di terminal **Ubuntu**.
+
+Perlu Windows 10 (build 19041 ke atas) atau Windows 11, virtualisasi aktif di BIOS, dan **satu akun Windows yang sama** untuk semua langkah, karena Ubuntu WSL terpasang per akun.
+
+1. **Matikan Hub lama** kalau service WinSW sudah dipasang (cmd administrator). Pesan "does not exist" boleh diabaikan:
+   ```bat
+   cd /d D:\wifi-hub\deploy\windows
+   wifi-hub.exe stop
+   wifi-hub.exe uninstall
+   schtasks /Delete /TN "WiFi Hub - cadangan" /F
+   ```
+2. **Pasang Ubuntu** (cmd administrator): `wsl --install -d Ubuntu`. Restart kalau diminta. Buka **Ubuntu** dari Start menu, buat username dan password Linux.
+3. **Ambil kode dan pasang Docker** (Ubuntu):
+   ```bash
+   git clone https://github.com/ibnubt/monitoring-wifi-hub.git ~/wifi-hub
+   cd ~/wifi-hub
+   sudo sh deploy/wsl/pasang-docker.sh
+   ```
+   Script ini memasang Docker Engine dari repository resmi Docker, menyalakan systemd supaya Docker ikut menyala bersama Ubuntu, mengisi `instanceIdleTimeout=-1` di `.wslconfig` Windows supaya Ubuntu tidak mati sendiri saat jendelanya ditutup, dan menyiapkan `data/`, `cadangan/`, `hub.env`.
+4. Di cmd: `wsl --shutdown`. Buka Ubuntu lagi, lalu `docker ps` harus jalan tanpa sudo.
+5. **Pindahkan pengaturan dan data dari Hub lama** (Ubuntu). Drive `D:` terlihat sebagai `/mnt/d`:
+   ```bash
+   cd ~/wifi-hub
+   cp /mnt/d/wifi-hub/hub.env hub.env
+   cp /mnt/d/wifi-hub/data/hub.db* data/
+   ```
+   Kalau belum pernah ada Hub, isi `ADMIN_PASSWORD` (minimal 10 karakter) dengan `nano hub.env`. `ORIGIN` tetap `http://localhost:3000`. `HOST` dan `PORT` di dalam kontainer sudah diatur sendiri.
+6. **Nyalakan** (Ubuntu). Build pertama beberapa menit karena mengunduh image Node:
+   ```bash
+   docker compose up -d --build
+   docker compose ps
+   ```
+   Tunggu `wifi-hub` berstatus `healthy` (sekitar 30 detik), lalu buka `http://localhost:3000` di browser Windows. Untuk pemasangan baru, hapus baris `ADMIN_PASSWORD` dari `hub.env` setelah berhasil masuk.
+7. **Menyala sendiri setelah restart, plus penjaga tiap 5 menit** (cmd administrator, dari akun Windows yang memasang Ubuntu):
+   ```bat
+   schtasks /Create /F /TN "WiFi Hub - jaga" /SC MINUTE /MO 5 /RU "%USERDOMAIN%\%USERNAME%" /RP * /TR "C:\Windows\System32\wsl.exe -d Ubuntu --cd ~ -e sh wifi-hub/deploy/wsl/jaga.sh"
+   ```
+   `/RP *` meminta password Windows akun itu, supaya task tetap jalan walau belum ada yang login. Kalau password Windows diganti, jalankan perintah ini lagi.
+   Task ini menyalakan Ubuntu dan Docker kalau mati, menyalakan Hub yang berhenti, dan menyalakan ulang Hub yang tidak menjawab. Catatannya di `~/wifi-hub/jaga.log`.
+8. **Uji sekali di PC ini.** Bagian Windows (task tanpa login, Ubuntu tetap menyala) belum pernah diuji di PC Hub:
+   - Tutup semua jendela Ubuntu, tunggu 1 menit, lalu di cmd `wsl -l -v`. `Ubuntu` harus `Running`.
+   - Restart PC, **jangan login** selama 10 menit. Setelah login, di Ubuntu `docker ps`: kolom STATUS `Up ...` harus lebih lama dari waktu sejak Anda login.
+
+Cadangan dibuat otomatis sekali sehari oleh kontainer `wifi-hub-cadangan` (pertama kali 10 menit setelah menyala), 30 terakhir di `~/wifi-hub/cadangan`. Dari Windows Explorer: `\\wsl.localhost\Ubuntu\home\<username-linux>\wifi-hub\cadangan`. Disk Ubuntu ada di drive C:, jadi sesekali salin cadangan ke disk lain, misalnya `cp ~/wifi-hub/cadangan/hub-*.db /mnt/d/cadangan-wifi-hub/`.
+
+Perintah harian (Ubuntu, di `~/wifi-hub`):
+
+| Untuk | Perintah |
+|---|---|
+| Status | `docker compose ps` |
+| Log Hub | `docker compose logs -f hub` |
+| Setelah mengubah `hub.env` | `docker compose restart hub` |
+| Memperbarui versi | `git pull` lalu `docker compose up -d --build` (data di `data/` tidak tersentuh) |
+
+Memulihkan dari cadangan:
+
+```bash
+cd ~/wifi-hub
+docker compose stop hub cadangan
+rm -f data/hub.db-wal data/hub.db-shm
+cp cadangan/hub-YYYYMMDDHHMM.db data/hub.db
+docker compose start hub cadangan
+```
+
+Kalau kantor sudah punya langganan Docker Desktop, `compose.yml` yang sama bisa dipakai, tetapi Hub baru menyala setelah ada yang login ke Windows.
+
+## Pasang Hub di Windows tanpa Docker
+
+Jalur lama, sebagai cadangan kalau Docker di WSL bermasalah. Folder Hub boleh di mana saja (contoh di bawah `C:\wifi-hub`, bisa juga `D:\wifi-hub`). Semua perintah di bawah untuk **cmd**. Perintah service dan Task Scheduler dijalankan di cmd **Run as administrator**. Contoh memakai `D:\wifi-hub`, ganti kalau foldernya lain.
 
 Perlu Windows 10/11 64-bit, Node.js LTS terbaru (26; minimal 22.13), installer Windows x64 `.msi` dari nodejs.org dan Git for Windows.
 
@@ -132,17 +201,18 @@ Dipakai karena Hub di kantor tidak bisa dijangkau dari internet. Mini PC mengiri
 Pasang sekali, pakai akun Google tim (bukan akun pribadi):
 
 1. Buat Google Sheet baru, beri nama misalnya `Perantara WiFi Hub`. Buka **Extensions > Apps Script**, hapus isi `Code.gs`, tempel isi [`relay/Code.gs`](relay/Code.gs), lalu simpan.
-2. Buat kunci Hub di PC Hub (cmd), salin hasilnya:
+2. Buat kunci Hub di PC Hub, salin hasilnya. Di Ubuntu: `openssl rand -hex 32`. Tanpa Docker, di cmd:
    ```bat
    node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
    ```
 3. Di Apps Script: **Project Settings** (ikon gerigi) > **Script Properties** > Add script property: `KUNCI_HUB` = kunci tadi. Save.
 4. **Deploy > New deployment**, pilih tipe **Web app**. Execute as: **Me**. Who has access: **Anyone**. Klik Deploy, izinkan akses (karena script buatan sendiri, Google memberi peringatan: Advanced > Go to ...). Salin **Web app URL** (`https://script.google.com/macros/s/.../exec`).
-5. Di PC Hub, tambahkan ke `hub.env`, lalu nyalakan ulang service (cmd administrator: `D:\wifi-hub\deploy\windows\wifi-hub.exe restart`):
+5. Di PC Hub, tambahkan ke `hub.env`:
    ```
    RELAY_URL=https://script.google.com/macros/s/.../exec
    RELAY_KUNCI=kunci-tadi
    ```
+   Lalu nyalakan ulang Hub. Dengan Docker (Ubuntu, di `~/wifi-hub`): `docker compose restart hub`. Tanpa Docker (cmd administrator): `D:\wifi-hub\deploy\windows\wifi-hub.exe restart`.
 6. Buka Pengaturan di dashboard. Harus tertulis "Diambil dari perantara tiap 60 detik. Terakhir ...".
 7. Uji jalur mini PC dari komputer mana saja, dengan token salah:
    ```bat
@@ -179,7 +249,7 @@ Langkah 1, 2, 5 dan 8 berlaku untuk semua jalur. Langkah lain hanya kalau memaka
    ```bat
    sc failure cloudflared reset= 86400 actions= restart/10000/restart/10000/restart/60000
    ```
-5. **Penjaga tiap 5 menit.** Menyalakan service yang berhenti, dan menyalakan ulang Hub kalau tidak menjawab di `/api/sehat`. Catatannya di `deploy\windows\jaga-hub.log`:
+5. **Penjaga tiap 5 menit.** Dengan Docker, ini sudah dipasang di langkah 7 bagian Docker. Tanpa Docker: menyalakan service yang berhenti, dan menyalakan ulang Hub kalau tidak menjawab di `/api/sehat`. Catatannya di `deploy\windows\jaga-hub.log`:
    ```bat
    schtasks /Create /TN "WiFi Hub - jaga" /SC MINUTE /MO 5 /RU SYSTEM /RL HIGHEST /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\wifi-hub\deploy\windows\jaga-hub.ps1"
    ```
@@ -193,6 +263,8 @@ Kalau tunnel atau internet tetap putus sebentar, laporan tidak hilang. Mini PC m
 ## Pasang Hub di Linux
 
 Perlu **Node.js 22.13 atau lebih baru** (disarankan LTS terbaru, 26). Node dari `apt` Ubuntu 24.04 terlalu lama, pasang dari NodeSource. Langkahnya sama dengan Windows (`npm ci`, `npm run build`, `hub.env`, `npm start`). Jalankan sebagai service systemd dengan `WorkingDirectory` di folder Hub dan `ExecStart=/usr/bin/node --env-file=hub.env scripts/hub.mjs`.
+
+Dengan Docker: pasang Docker Engine (docs.docker.com/engine/install), lalu langkah 5 dan 6 bagian Docker. Penjaganya lewat cron: `*/5 * * * * sh $HOME/wifi-hub/deploy/wsl/jaga.sh` (`crontab -e`).
 
 Kebutuhan terukur: memori 70-115 MB. Mini PC 4 inti kelas Intel N100 cukup untuk 100 pembuka bersamaan (uji di Linux dengan jatah CPU setara, bukan di mini PC asli).
 Akun `ga` dibuat saat pertama dijalankan. Mode ini tanpa demo dan simulasi, database terpisah dari demo (`data/hub.db`).

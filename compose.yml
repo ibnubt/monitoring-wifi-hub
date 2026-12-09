@@ -1,0 +1,35 @@
+# Hub dalam Docker: docker compose up -d --build
+# Pengaturan dibaca dari hub.env (salin dari hub.env.contoh). Database di data/, cadangan harian di cadangan/.
+services:
+  hub:
+    build: .
+    image: wifi-hub
+    container_name: wifi-hub
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - { type: bind, source: ./hub.env, target: /app/hub.env, read_only: true }
+      - { type: bind, source: ./data, target: /app/data }
+    logging:
+      driver: local
+      options: { max-size: 10m, max-file: "5" }
+
+  # Salinan database sekali sehari (30 terakhir disimpan), tanpa menghentikan Hub.
+  cadangan:
+    image: wifi-hub
+    pull_policy: never
+    container_name: wifi-hub-cadangan
+    restart: unless-stopped
+    init: true
+    depends_on: [hub]
+    command: ["sh", "-c", "sleep 600; while true; do node scripts/cadangkan.mjs; sleep 86400; done"]
+    healthcheck:
+      disable: true
+    volumes:
+      - { type: bind, source: ./data, target: /app/data }
+      - { type: bind, source: ./cadangan, target: /app/cadangan }
+    logging:
+      driver: local
+      options: { max-size: 1m, max-file: "2" }

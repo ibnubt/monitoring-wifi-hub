@@ -1,0 +1,12 @@
+.git
+node_modules
+build
+.svelte-kit
+data
+cadangan
+hub.env
+.env
+.env.*
+deploy
+*.log
+Buka Dashboard.command
