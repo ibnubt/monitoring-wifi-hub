@@ -80,32 +80,44 @@ Jangan menyalin `hub.db` langsung saat Hub jalan, karena data terbaru masih ada 
 
 ## Pasang Hub di Windows
 
-Folder Hub boleh di mana saja (contoh di bawah `C:\wifi-hub`, bisa juga `D:\wifi-hub`). Perintah service dan Task Scheduler dijalankan di PowerShell sebagai Administrator.
+Folder Hub boleh di mana saja (contoh di bawah `C:\wifi-hub`, bisa juga `D:\wifi-hub`). Semua perintah di bawah untuk **cmd**. Perintah service dan Task Scheduler dijalankan di cmd **Run as administrator**. Contoh memakai `D:\wifi-hub`, ganti kalau foldernya lain.
 
 Perlu Windows 10/11 64-bit, Node.js LTS terbaru (26; minimal 22.13), installer Windows x64 `.msi` dari nodejs.org dan Git for Windows.
 
-1. Ambil kode dan siapkan (PowerShell):
-   ```powershell
-   git clone <URL-REPO> C:\wifi-hub
-   cd C:\wifi-hub
+1. Ambil kode dan siapkan:
+   ```bat
+   git clone <URL-REPO> D:\wifi-hub
+   cd /d D:\wifi-hub
    npm ci
    npm run build
    copy hub.env.contoh hub.env
    ```
 2. Buka `hub.env`, isi `ADMIN_PASSWORD` (minimal 10 karakter).
 3. Coba jalankan: `npm start`, buka `http://localhost:3000` di Hub, masuk dengan akun `ga`. Tekan Ctrl+C untuk berhenti, lalu hapus baris `ADMIN_PASSWORD` dari `hub.env`.
-4. Jadikan Windows service supaya jalan sendiri setelah restart: lihat petunjuk di `deploy\windows\wifi-hub.xml` (WinSW). Log service ada di folder yang sama. Lalu ikuti bagian "Supaya tidak putus".
-5. Cadangan harian lewat Task Scheduler: program `C:\Program Files\nodejs\node.exe`, argumen `scripts\cadangkan.mjs D:\cadangan-wifi-hub`, start in = folder Hub. Taruh salinan di disk atau folder lain.
+4. Jadikan Windows service supaya jalan sendiri setelah restart. Unduh `WinSW-x64.exe` versi 2.12 (github.com/winsw/winsw/releases), simpan sebagai `deploy\windows\wifi-hub.exe`, lalu di cmd administrator:
+   ```bat
+   cd /d D:\wifi-hub\deploy\windows
+   wifi-hub.exe install
+   wifi-hub.exe start
+   sc query wifi-hub
+   ```
+   `STATE` harus `RUNNING`. Log service ada di folder yang sama (`wifi-hub.out.log`, `wifi-hub.err.log`). Lalu ikuti bagian "Supaya tidak putus".
+5. Cadangan harian jam 23:00 (cmd administrator). Taruh salinan di disk atau folder lain:
+   ```bat
+   schtasks /Create /TN "WiFi Hub - cadangan" /SC DAILY /ST 23:00 /RU SYSTEM /RL HIGHEST /TR "\"C:\Program Files\nodejs\node.exe\" D:\wifi-hub\scripts\cadangkan.mjs D:\cadangan-wifi-hub"
+   schtasks /Run /TN "WiFi Hub - cadangan"
+   ```
+   Setelah perintah kedua, harus ada file `hub-....db` di `D:\cadangan-wifi-hub`.
 
 Memperbarui versi. Database di `data\` tidak ikut Git dan tidak tersentuh:
 
-```powershell
-cd C:\wifi-hub
-.\deploy\windows\wifi-hub.exe stop
+```bat
+cd /d D:\wifi-hub
+deploy\windows\wifi-hub.exe stop
 git pull
 npm ci
 npm run build
-.\deploy\windows\wifi-hub.exe start
+deploy\windows\wifi-hub.exe start
 ```
 
 ## Perantara (Google Apps Script)
@@ -120,23 +132,23 @@ Dipakai karena Hub di kantor tidak bisa dijangkau dari internet. Mini PC mengiri
 Pasang sekali, pakai akun Google tim (bukan akun pribadi):
 
 1. Buat Google Sheet baru, beri nama misalnya `Perantara WiFi Hub`. Buka **Extensions > Apps Script**, hapus isi `Code.gs`, tempel isi [`relay/Code.gs`](relay/Code.gs), lalu simpan.
-2. Buat kunci Hub di PC Hub (PowerShell), salin hasilnya:
-   ```powershell
+2. Buat kunci Hub di PC Hub (cmd), salin hasilnya:
+   ```bat
    node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
    ```
 3. Di Apps Script: **Project Settings** (ikon gerigi) > **Script Properties** > Add script property: `KUNCI_HUB` = kunci tadi. Save.
 4. **Deploy > New deployment**, pilih tipe **Web app**. Execute as: **Me**. Who has access: **Anyone**. Klik Deploy, izinkan akses (karena script buatan sendiri, Google memberi peringatan: Advanced > Go to ...). Salin **Web app URL** (`https://script.google.com/macros/s/.../exec`).
-5. Di PC Hub, tambahkan ke `hub.env`, lalu nyalakan ulang service (`Restart-Service wifi-hub` di PowerShell Administrator):
+5. Di PC Hub, tambahkan ke `hub.env`, lalu nyalakan ulang service (cmd administrator: `D:\wifi-hub\deploy\windows\wifi-hub.exe restart`):
    ```
    RELAY_URL=https://script.google.com/macros/s/.../exec
    RELAY_KUNCI=kunci-tadi
    ```
 6. Buka Pengaturan di dashboard. Harus tertulis "Diambil dari perantara tiap 60 detik. Terakhir ...".
 7. Uji jalur mini PC dari komputer mana saja, dengan token salah:
-   ```powershell
-   Invoke-RestMethod -Method Post -Uri "WEB-APP-URL" -ContentType "application/json" -Body '{"token":"uji-token-salah-1234567890","tanggal":"2026-12-09","putaran":"08:30"}'
+   ```bat
+   curl -sL "WEB-APP-URL" -H "Content-Type: application/json" -d "{\"token\":\"uji-token-salah-1234567890\",\"tanggal\":\"2026-12-09\",\"putaran\":\"08:30\"}"
    ```
-   Jawabannya `ok: True`. Dalam satu menit, Pengaturan menulis "1 kiriman dengan token tidak dikenal". Artinya jalur mini PC, perantara, Hub sudah jalan.
+   Jawabannya `{"ok":true,"id":1}`. Dalam satu menit, Pengaturan menulis "1 kiriman dengan token tidak dikenal". Artinya jalur mini PC, perantara, Hub sudah jalan.
 
 Catatan:
 - Mini PC mengirim JSON yang sama dengan Receiver API, ditambah `"token"` di dalam JSON (Apps Script tidak bisa membaca header). Jawaban `{"ok":true,"id":...}` berarti laporan sudah tersimpan di perantara, belum diperiksa Hub.
@@ -149,7 +161,7 @@ Catatan:
 Jalur ini belum dipakai. Hub hanya mendengar `127.0.0.1`. Mini PC lantai dan pembuka dashboard masuk lewat Cloudflare Tunnel: Hub yang membuka sambungan keluar ke Cloudflare. Tidak perlu IP tetap, port forwarding, atau port terbuka di router. Butuh domain yang DNS-nya dikelola di Cloudflare.
 
 1. Pasang `cloudflared` (file `.msi` dari github.com/cloudflare/cloudflared/releases).
-2. Di dashboard Cloudflare Zero Trust, buat tunnel baru (Cloudflared), pilih Windows, lalu jalankan perintah `cloudflared.exe service install <token>` yang diberikan, di PowerShell Administrator.
+2. Di dashboard Cloudflare Zero Trust, buat tunnel baru (Cloudflared), pilih Windows, lalu jalankan perintah `cloudflared.exe service install <token>` yang diberikan, di cmd administrator.
 3. Tambah public hostname, misalnya `wifi-hub.<domain>`, dengan service `http://localhost:3000`.
 4. Di `hub.env`: `ORIGIN=https://wifi-hub.<domain>` dan aktifkan `ADDRESS_HEADER=CF-Connecting-IP`. Restart service. Sejak ini dashboard selalu dibuka lewat alamat Cloudflare, juga dari Hub sendiri.
 5. Opsional, Cloudflare Access: satu aplikasi untuk `wifi-hub.<domain>` yang hanya mengizinkan email tim, dan satu aplikasi untuk path `/api/hasil` dengan aturan Bypass, supaya mini PC tetap bisa mengirim dengan token.
@@ -158,22 +170,20 @@ Jalur ini belum dipakai. Hub hanya mendengar `127.0.0.1`. Mini PC lantai dan pem
 
 Langkah 1, 2, 5 dan 8 berlaku untuk semua jalur. Langkah lain hanya kalau memakai Cloudflare Tunnel.
 
-`cloudflared` membuka beberapa sambungan ke dua pusat data Cloudflare dan menyambung ulang sendiri. Putus yang lama biasanya karena firewall, PC tidur, service berhenti, atau versi `cloudflared` yang terlalu lama. Pasang semua langkah ini di PC Hub (PowerShell Administrator):
+`cloudflared` membuka beberapa sambungan ke dua pusat data Cloudflare dan menyambung ulang sendiri. Putus yang lama biasanya karena firewall, PC tidur, service berhenti, atau versi `cloudflared` yang terlalu lama. Pasang semua langkah ini di PC Hub (cmd administrator):
 
 1. **Kabel LAN**, bukan WiFi, untuk PC Hub.
 2. **Tidak pernah tidur.** `powercfg /change standby-timeout-ac 0` dan `powercfg /hibernate off`. Di BIOS: Restore on AC power loss = Power On, supaya menyala sendiri setelah listrik padam.
 3. **Firewall kantor** mengizinkan koneksi keluar port **7844 TCP dan UDP** ke `region1.v2.argotunnel.com` dan `region2.v2.argotunnel.com`. `cloudflared` memakai QUIC (UDP) dan pindah sendiri ke HTTP/2 (TCP) kalau UDP diblokir. Kalau keduanya tertutup, tunnel tidak bisa tersambung. Cek dengan `cloudflared tunnel diag` (versi 2026.5.2 ke atas).
 4. **Service menyala lagi kalau berhenti.** Hub sudah diatur di `wifi-hub.xml`. Untuk cloudflared:
-   ```powershell
-   sc.exe failure cloudflared reset= 86400 actions= restart/10000/restart/10000/restart/60000
+   ```bat
+   sc failure cloudflared reset= 86400 actions= restart/10000/restart/10000/restart/60000
    ```
 5. **Penjaga tiap 5 menit.** Menyalakan service yang berhenti, dan menyalakan ulang Hub kalau tidak menjawab di `/api/sehat`. Catatannya di `deploy\windows\jaga-hub.log`:
-   ```powershell
-   cd C:\wifi-hub   # folder Hub, misalnya D:\wifi-hub
-   $a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$PWD\deploy\windows\jaga-hub.ps1`"
-   $t = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)
-   Register-ScheduledTask -TaskName 'WiFi Hub - jaga' -Action $a -Trigger $t -User 'SYSTEM' -RunLevel Highest
+   ```bat
+   schtasks /Create /TN "WiFi Hub - jaga" /SC MINUTE /MO 5 /RU SYSTEM /RL HIGHEST /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\wifi-hub\deploy\windows\jaga-hub.ps1"
    ```
+   Script penjaganya PowerShell, tetapi dijalankan oleh Task Scheduler. Anda cukup memakai cmd.
 6. **Email kalau tunnel putus.** Di Cloudflare Zero Trust, menu Notifications, buat notifikasi Tunnel health ke email tim. Status tunnel hanya menunjukkan sambungan `cloudflared` ke Cloudflare. Hub yang macet ditangani penjaga di langkah 5.
 7. **Perbarui cloudflared tiap 3 bulan.** Di Windows, `cloudflared` tidak memperbarui dirinya sendiri, dan Cloudflare hanya mendukung versi yang usianya kurang dari setahun dari rilis terbaru. Caranya: `cloudflared update`, lalu `net stop cloudflared` dan `net start cloudflared`.
 8. **Windows Update di luar jam tes.** Settings, Windows Update, Advanced options, Active hours manual 07:00 sampai 19:00. Restart terjadi malam hari, dan semua service menyala sendiri sesudahnya.

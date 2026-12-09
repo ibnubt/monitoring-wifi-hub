@@ -3,9 +3,12 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-const sumber = join(process.env.DATA_DIR ?? 'data', 'hub.db'), ke = process.argv[2] ?? 'cadangan';
+import { fileURLToPath } from 'node:url';
+// Folder data dihitung dari letak script, bukan dari folder tempat perintah dijalankan (schtasks mulai di C:\Windows\System32).
+const AKAR = fileURLToPath(new URL('..', import.meta.url));
+const sumber = join(process.env.DATA_DIR ?? join(AKAR, 'data'), 'hub.db'), ke = process.argv[2] ?? join(AKAR, 'cadangan');
 mkdirSync(ke, { recursive: true });
-const nama = join(ke, `hub-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}.db`);
+const nama = join(ke, `hub-${new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 16).replace(/[-:T]/g, '')}.db`);
 const db = new DatabaseSync(sumber, { readOnly: true });
 db.prepare('vacuum into ?').run(nama); db.close();
 const lama = readdirSync(ke).filter((f) => /^hub-\d{12}\.db$/.test(f)).sort().slice(0, -30);
