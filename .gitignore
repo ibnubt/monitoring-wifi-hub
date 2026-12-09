@@ -9,3 +9,4 @@ hub.env
 cadangan/
 deploy/windows/*.exe
 deploy/windows/*.log
+deploy/windows/jaga-hub.log*

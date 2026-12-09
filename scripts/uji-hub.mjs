@@ -51,6 +51,7 @@ async function masuk() {
 let hub = nyalakan(true);
 try {
 	cek('Hub menyala dalam mode sungguhan', await tunggu(hub));
+	let s = await fetch(`${URL_}/api/sehat`); cek('Cek hidup /api/sehat menjawab 200 tanpa login', s.status === 200 && (await s.json()).ok === true, s.status);
 	const sid = await masuk();
 	cek('Masuk dengan akun ga', !!sid);
 	const t = await (await form('/pengaturan?/token', { no: '1' }, sid)).json(), isi = JSON.parse(t.data), token = isi[isi[0].token];

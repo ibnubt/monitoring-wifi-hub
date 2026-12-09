@@ -87,7 +87,7 @@ Perlu Windows 10/11 64-bit, Node.js 24 LTS (installer `.msi` dari nodejs.org) da
    ```
 2. Buka `hub.env`, isi `ADMIN_PASSWORD` (minimal 10 karakter).
 3. Coba jalankan: `npm start`, buka `http://localhost:3000` di Hub, masuk dengan akun `ga`. Tekan Ctrl+C untuk berhenti, lalu hapus baris `ADMIN_PASSWORD` dari `hub.env`.
-4. Jadikan Windows service supaya jalan sendiri setelah restart: lihat petunjuk di `deploy\windows\wifi-hub.xml` (WinSW). Log service ada di folder yang sama.
+4. Jadikan Windows service supaya jalan sendiri setelah restart: lihat petunjuk di `deploy\windows\wifi-hub.xml` (WinSW). Log service ada di folder yang sama. Lalu ikuti bagian "Supaya tidak putus".
 5. Cadangan harian lewat Task Scheduler: program `C:\Program Files\nodejs\node.exe`, argumen `scripts\cadangkan.mjs D:\cadangan-wifi-hub`, start in `C:\wifi-hub`. Taruh salinan di disk atau folder lain.
 
 Memperbarui versi. Database di `data\` tidak ikut Git dan tidak tersentuh:
@@ -110,6 +110,29 @@ Hub hanya mendengar `127.0.0.1`. Mini PC lantai dan pembuka dashboard masuk lewa
 3. Tambah public hostname, misalnya `wifi-hub.<domain>`, dengan service `http://localhost:3000`.
 4. Di `hub.env`: `ORIGIN=https://wifi-hub.<domain>` dan aktifkan `ADDRESS_HEADER=CF-Connecting-IP`. Restart service. Sejak ini dashboard selalu dibuka lewat alamat Cloudflare, juga dari Hub sendiri.
 5. Opsional, Cloudflare Access: satu aplikasi untuk `wifi-hub.<domain>` yang hanya mengizinkan email tim, dan satu aplikasi untuk path `/api/hasil` dengan aturan Bypass, supaya mini PC tetap bisa mengirim dengan token.
+
+## Supaya tidak putus
+
+`cloudflared` membuka beberapa sambungan ke dua pusat data Cloudflare dan menyambung ulang sendiri. Putus yang lama biasanya karena firewall, PC tidur, service berhenti, atau versi `cloudflared` yang terlalu lama. Pasang semua langkah ini di PC Hub (PowerShell Administrator):
+
+1. **Kabel LAN**, bukan WiFi, untuk PC Hub.
+2. **Tidak pernah tidur.** `powercfg /change standby-timeout-ac 0` dan `powercfg /hibernate off`. Di BIOS: Restore on AC power loss = Power On, supaya menyala sendiri setelah listrik padam.
+3. **Firewall kantor** mengizinkan koneksi keluar port **7844 TCP dan UDP** ke `region1.v2.argotunnel.com` dan `region2.v2.argotunnel.com`. `cloudflared` memakai QUIC (UDP) dan pindah sendiri ke HTTP/2 (TCP) kalau UDP diblokir. Kalau keduanya tertutup, tunnel tidak bisa tersambung. Cek dengan `cloudflared tunnel diag` (versi 2026.5.2 ke atas).
+4. **Service menyala lagi kalau berhenti.** Hub sudah diatur di `wifi-hub.xml`. Untuk cloudflared:
+   ```powershell
+   sc.exe failure cloudflared reset= 86400 actions= restart/10000/restart/10000/restart/60000
+   ```
+5. **Penjaga tiap 5 menit.** Menyalakan service yang berhenti, dan menyalakan ulang Hub kalau tidak menjawab di `/api/sehat`. Catatannya di `deploy\windows\jaga-hub.log`:
+   ```powershell
+   $a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\wifi-hub\deploy\windows\jaga-hub.ps1'
+   $t = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)
+   Register-ScheduledTask -TaskName 'WiFi Hub - jaga' -Action $a -Trigger $t -User 'SYSTEM' -RunLevel Highest
+   ```
+6. **Email kalau tunnel putus.** Di Cloudflare Zero Trust, menu Notifications, buat notifikasi Tunnel health ke email tim. Status tunnel hanya menunjukkan sambungan `cloudflared` ke Cloudflare. Hub yang macet ditangani penjaga di langkah 5.
+7. **Perbarui cloudflared tiap 3 bulan.** Di Windows, `cloudflared` tidak memperbarui dirinya sendiri, dan Cloudflare hanya mendukung versi yang usianya kurang dari setahun dari rilis terbaru. Caranya: `cloudflared update`, lalu `net stop cloudflared` dan `net start cloudflared`.
+8. **Windows Update di luar jam tes.** Settings, Windows Update, Advanced options, Active hours manual 07:00 sampai 19:00. Restart terjadi malam hari, dan semua service menyala sendiri sesudahnya.
+
+Kalau tunnel atau internet tetap putus sebentar, laporan tidak hilang. Mini PC menyimpannya di antrean dan mengirim di slot berikutnya, Hub menerima sampai 7 hari, dan dashboard menandainya sebagai susulan.
 
 ## Pasang Hub di Linux
 
