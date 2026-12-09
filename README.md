@@ -75,7 +75,7 @@ Jangan menyalin `hub.db` langsung saat Hub jalan, karena data terbaru masih ada 
 
 ## Pasang Hub di Windows
 
-Perlu Windows 10/11 64-bit, Node.js 24 LTS (installer `.msi` dari nodejs.org) dan Git for Windows.
+Perlu Windows 10/11 64-bit, Node.js LTS terbaru (26; minimal 22.13), installer Windows x64 `.msi` dari nodejs.org dan Git for Windows.
 
 1. Ambil kode dan siapkan (PowerShell):
    ```powershell
@@ -136,7 +136,7 @@ Kalau tunnel atau internet tetap putus sebentar, laporan tidak hilang. Mini PC m
 
 ## Pasang Hub di Linux
 
-Perlu **Node.js 22.13 atau lebih baru** (disarankan 24). Node dari `apt` Ubuntu 24.04 terlalu lama, pasang dari NodeSource. Langkahnya sama dengan Windows (`npm ci`, `npm run build`, `hub.env`, `npm start`). Jalankan sebagai service systemd dengan `WorkingDirectory` di folder Hub dan `ExecStart=/usr/bin/node --env-file=hub.env scripts/hub.mjs`.
+Perlu **Node.js 22.13 atau lebih baru** (disarankan LTS terbaru, 26). Node dari `apt` Ubuntu 24.04 terlalu lama, pasang dari NodeSource. Langkahnya sama dengan Windows (`npm ci`, `npm run build`, `hub.env`, `npm start`). Jalankan sebagai service systemd dengan `WorkingDirectory` di folder Hub dan `ExecStart=/usr/bin/node --env-file=hub.env scripts/hub.mjs`.
 
 Kebutuhan terukur: memori 70-115 MB. Mini PC 4 inti kelas Intel N100 cukup untuk 100 pembuka bersamaan (uji di Linux dengan jatah CPU setara, bukan di mini PC asli).
 Akun `ga` dibuat saat pertama dijalankan. Mode ini tanpa demo dan simulasi, database terpisah dari demo (`data/hub.db`).
