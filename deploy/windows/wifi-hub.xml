@@ -1,6 +1,6 @@
 <!-- Menjalankan Hub sebagai Windows service dengan WinSW 2.12 (https://github.com/winsw/winsw/releases).
      Unduh WinSW-x64.exe, ganti namanya menjadi wifi-hub.exe, taruh di folder ini, lalu jalankan
-     PowerShell sebagai Administrator:  .\wifi-hub.exe install  dan  .\wifi-hub.exe start
+     cmd sebagai Administrator, di folder ini:  wifi-hub.exe install  lalu  wifi-hub.exe start
      Folder Hub dihitung dari letak file ini (%BASE% = folder wifi-hub.exe), jadi boleh di C:\wifi-hub, D:\wifi-hub, atau lainnya. -->
 <service>
   <id>wifi-hub</id>
