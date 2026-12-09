@@ -1,5 +1,5 @@
 # Penjaga Hub. Dijalankan Task Scheduler tiap 5 menit sebagai SYSTEM (cara daftar: lihat README, bagian "Supaya tidak putus").
-# 1. Service wifi-hub atau cloudflared berhenti -> dinyalakan lagi.
+# 1. Service wifi-hub (dan cloudflared, kalau dipasang) berhenti -> dinyalakan lagi.
 # 2. Hub tidak menjawab di /api/sehat (misalnya macet) -> service wifi-hub dinyalakan ulang.
 # Setiap tindakan dicatat di jaga-hub.log di folder ini.
 param([int]$Port = 3000)
@@ -11,7 +11,7 @@ function Catat($pesan) {
 $baruNyala = $false
 foreach ($nama in 'wifi-hub', 'cloudflared') {
     $s = Get-Service -Name $nama -ErrorAction SilentlyContinue
-    if (-not $s) { Catat "Service $nama tidak ditemukan"; continue }
+    if (-not $s) { if ($nama -eq 'wifi-hub') { Catat 'Service wifi-hub tidak ditemukan' }; continue }  # cloudflared memang tidak dipasang kalau memakai perantara
     if ($s.Status -ne 'Running') {
         try { Start-Service -Name $nama -ErrorAction Stop; Catat "Service $nama berhenti, dinyalakan lagi"; $baruNyala = $true }
         catch { Catat "Service $nama gagal dinyalakan: $($_.Exception.Message)" }

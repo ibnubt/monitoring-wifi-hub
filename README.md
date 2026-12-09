@@ -11,7 +11,12 @@ Semua angka adalah data contoh. Tombol **Simulasi** memutar satu putaran data co
 
 ## Arah komunikasi
 
-Hanya mini PC yang menghubungi Hub, di dalam slotnya, setelah login portal. Hub tidak bisa mengirim perintah ke mini PC. Jadwal dan aturan ulang tersimpan di mini PC:
+Hanya mini PC yang mengirim, di dalam slotnya, setelah login portal. Hub tidak bisa mengirim perintah ke mini PC. Ada dua jalur, dipilih lewat `hub.env`:
+
+- **Lewat perantara (dipakai sekarang).** Mini PC mengirim ke perantara Google Apps Script, Hub di kantor mengambil tiap menit. Semua koneksi keluar lewat HTTPS 443, tidak ada yang masuk ke jaringan kantor, tidak butuh perubahan di jaringan. Lihat bagian "Perantara".
+- **Langsung ke Hub** (`/api/hasil`). Hanya kalau Hub bisa dijangkau dari internet, misalnya lewat Cloudflare Tunnel yang diizinkan tim IT.
+
+Jadwal dan aturan ulang tersimpan di mini PC:
 
 - Paling banyak 2 percobaan di slot yang sama. Percobaan ke-2 hanya kalau waktunya cukup. Berhenti menit ke-4.30 (usulan, diukur di mini PC asli). Logout selalu dijalankan.
 - Gagal dua kali: dites lagi di putaran berikutnya. Kalau masih online, laporan gagal dikirim. Kalau tidak, catatannya menyusul bersama laporan putaran berikutnya.
@@ -101,9 +106,45 @@ npm run build
 .\deploy\windows\wifi-hub.exe start
 ```
 
-## Akses dari luar: Cloudflare Tunnel
+## Perantara (Google Apps Script)
 
-Hub hanya mendengar `127.0.0.1`. Mini PC lantai dan pembuka dashboard masuk lewat Cloudflare Tunnel: Hub yang membuka sambungan keluar ke Cloudflare. Tidak perlu IP tetap, port forwarding, atau port terbuka di router. Butuh domain yang DNS-nya dikelola di Cloudflare.
+Dipakai karena Hub di kantor tidak bisa dijangkau dari internet. Mini PC mengirim ke satu Google Sheet berisi script (`relay/Code.gs`), Hub mengambil laporan baru tiap 60 detik.
+
+- Token tidak disimpan di Sheet, hanya hash SHA-256-nya. Hub yang memeriksa token dan isi laporan, dengan aturan yang sama dengan `/api/hasil`. Penolakan tercatat di Pengaturan.
+- Jam terima dicatat oleh perantara, jadi jeda pengambilan tidak membuat laporan dianggap susulan.
+- Kalau internet PC Hub putus atau Hub mati, laporan menunggu di Sheet. Laporan yang sudah diambil dan lebih tua dari 8 hari dihapus otomatis.
+- Status pengambilan tampil di Pengaturan. Kalau gagal lebih dari 10 menit, layar dashboard memberi pemberitahuan.
+
+Pasang sekali, pakai akun Google tim (bukan akun pribadi):
+
+1. Buat Google Sheet baru, beri nama misalnya `Perantara WiFi Hub`. Buka **Extensions > Apps Script**, hapus isi `Code.gs`, tempel isi [`relay/Code.gs`](relay/Code.gs), lalu simpan.
+2. Buat kunci Hub di PC Hub (PowerShell), salin hasilnya:
+   ```powershell
+   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+   ```
+3. Di Apps Script: **Project Settings** (ikon gerigi) > **Script Properties** > Add script property: `KUNCI_HUB` = kunci tadi. Save.
+4. **Deploy > New deployment**, pilih tipe **Web app**. Execute as: **Me**. Who has access: **Anyone**. Klik Deploy, izinkan akses (karena script buatan sendiri, Google memberi peringatan: Advanced > Go to ...). Salin **Web app URL** (`https://script.google.com/macros/s/.../exec`).
+5. Di PC Hub, tambahkan ke `hub.env`, lalu nyalakan ulang service (`Restart-Service wifi-hub` di PowerShell Administrator):
+   ```
+   RELAY_URL=https://script.google.com/macros/s/.../exec
+   RELAY_KUNCI=kunci-tadi
+   ```
+6. Buka Pengaturan di dashboard. Harus tertulis "Diambil dari perantara tiap 60 detik. Terakhir ...".
+7. Uji jalur mini PC dari komputer mana saja, dengan token salah:
+   ```powershell
+   Invoke-RestMethod -Method Post -Uri "WEB-APP-URL" -ContentType "application/json" -Body '{"token":"uji-token-salah-1234567890","tanggal":"2026-12-09","putaran":"08:30"}'
+   ```
+   Jawabannya `ok: True`. Dalam satu menit, Pengaturan menulis "1 kiriman dengan token tidak dikenal". Artinya jalur mini PC, perantara, Hub sudah jalan.
+
+Catatan:
+- Mini PC mengirim JSON yang sama dengan Receiver API, ditambah `"token"` di dalam JSON (Apps Script tidak bisa membaca header). Jawaban `{"ok":true,"id":...}` berarti laporan sudah tersimpan di perantara, belum diperiksa Hub.
+- Kalau `Code.gs` diubah: **Deploy > Manage deployments > Edit > Version: New version**. Jangan membuat deployment baru, karena alamatnya akan berubah.
+- Akun Google Workspace kantor bisa saja dilarang memakai akses "Anyone". Kalau begitu, pakai akun Google tim biasa.
+- Uji lengkapnya: `node scripts/uji-relay.mjs` (menjalankan `Code.gs` asli dengan tiruan layanan Google).
+
+## Akses dari luar: Cloudflare Tunnel (butuh izin tim IT)
+
+Jalur ini belum dipakai. Hub hanya mendengar `127.0.0.1`. Mini PC lantai dan pembuka dashboard masuk lewat Cloudflare Tunnel: Hub yang membuka sambungan keluar ke Cloudflare. Tidak perlu IP tetap, port forwarding, atau port terbuka di router. Butuh domain yang DNS-nya dikelola di Cloudflare.
 
 1. Pasang `cloudflared` (file `.msi` dari github.com/cloudflare/cloudflared/releases).
 2. Di dashboard Cloudflare Zero Trust, buat tunnel baru (Cloudflared), pilih Windows, lalu jalankan perintah `cloudflared.exe service install <token>` yang diberikan, di PowerShell Administrator.
@@ -112,6 +153,8 @@ Hub hanya mendengar `127.0.0.1`. Mini PC lantai dan pembuka dashboard masuk lewa
 5. Opsional, Cloudflare Access: satu aplikasi untuk `wifi-hub.<domain>` yang hanya mengizinkan email tim, dan satu aplikasi untuk path `/api/hasil` dengan aturan Bypass, supaya mini PC tetap bisa mengirim dengan token.
 
 ## Supaya tidak putus
+
+Langkah 1, 2, 5 dan 8 berlaku untuk semua jalur. Langkah lain hanya kalau memakai Cloudflare Tunnel.
 
 `cloudflared` membuka beberapa sambungan ke dua pusat data Cloudflare dan menyambung ulang sendiri. Putus yang lama biasanya karena firewall, PC tidur, service berhenti, atau versi `cloudflared` yang terlalu lama. Pasang semua langkah ini di PC Hub (PowerShell Administrator):
 

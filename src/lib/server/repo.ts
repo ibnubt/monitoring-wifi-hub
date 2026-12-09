@@ -125,3 +125,5 @@ export function catatKiriman(lantai: number | null, ip: string, kode: number, pe
 export const catatIpLan = (lantai: number, ip: string) => run('update lantai set ip_lan = ?, ip_lan_at = ? where no = ?', ip, Date.now(), lantai);
 export function buatToken(no: number) { const t = tokenBaru(); return run('update lantai set token_hash = ? where no = ?', hashToken(t), no).changes ? t : null; }
 export const lantaiDariToken = (t: string) => get<{ no: number }>("select no from lantai where token_hash = ? and token_hash <> ''", hashToken(t))?.no;
+/** Untuk laporan dari perantara: perantara hanya menyimpan hash SHA-256 token, sama seperti Hub. */
+export const lantaiDariHash = (h: string) => (/^[0-9a-f]{64}$/.test(h) ? get<{ no: number }>("select no from lantai where token_hash = ? and token_hash <> ''", h)?.no : undefined);

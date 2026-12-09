@@ -1,9 +1,10 @@
 import { fail } from '@sveltejs/kit';
 import { hashPass } from '#lib/server/db.js';
 import { need } from '#lib/server/guard.js';
+import { statusRelay } from '#lib/server/relay.js';
 import { batas, buatToken, gantiSandi, lantaiList, simpanBatas, tokenAsing } from '#lib/server/repo.js';
 import type { PageServerLoadEvent, RequestEvent } from './$types.js';
-export function load({ locals }: PageServerLoadEvent) { need(locals); return { batas: batas(), list: lantaiList(), asing: tokenAsing() }; }
+export function load({ locals }: PageServerLoadEvent) { need(locals); return { batas: batas(), list: lantaiList(), asing: tokenAsing(), relay: statusRelay() }; }
 export const actions = {
 	async batas({ request, locals }: RequestEvent) {
 		need(locals); const f = await request.formData(), n = (k: string) => Number(String(f.get(k) ?? '').replace(',', '.')), b = { unduh: n('unduh'), unggah: n('unggah'), sinyal: n('sinyal') };

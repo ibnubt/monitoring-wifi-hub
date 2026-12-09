@@ -3,6 +3,7 @@ import { HARI, LANTAI, MENIT, PUTARAN, TUNGGU, akhirPutaran, berikutMs, geser, r
 import type { Hasil, SimState } from '#lib/types.js';
 import { PRODUKSI, all, db, get, run, setting, simpanSetting, tx } from './db.js';
 import { aliran, broadcast } from './events.js';
+import { hentikanRelay, mulaiRelay } from './relay.js';
 import { hariIni, lupakanMulai, pantau, tersimulasi, terima } from './repo.js';
 
 export const SKENARIO = { gagal: 'Lantai 7 diulang, lantai 5 tidak melapor', normal: 'Semua lantai normal', wifi: 'WiFi lantai 9 lemah', internet: 'Koneksi internet lambat', semua: 'Semua lantai tidak melapor' } as const;
@@ -86,17 +87,17 @@ export function mulai(putaran: string, skn: Skenario) {
 	return true;
 }
 export const hentikan = () => { g.__stop = true; };
-/** Saat server dimatikan: hentikan jadwal, tutup sambungan langsung, tutup database, lalu keluar. Tanpa ini proses lama tetap hidup dan terus menulis ke database. */
+/** Saat server dimatikan: hentikan jadwal dan pengambilan dari perantara, tutup sambungan langsung, tutup database, lalu keluar. Tanpa ini proses lama tetap hidup dan terus menulis ke database. */
 function siapkanBerhenti() {
 	if (import.meta.env.DEV || g.__siap) return;
 	g.__siap = true;
-	const henti = () => { clearInterval(g.__tick); g.__stop = true; for (const f of [...aliran]) f(); };
+	const henti = () => { clearInterval(g.__tick); hentikanRelay(); g.__stop = true; for (const f of [...aliran]) f(); };
 	process.once('SIGTERM', henti); process.once('SIGINT', henti);
 	process.once('sveltekit:shutdown' as 'exit', () => { try { db.close(); } catch { /* sudah tertutup */ } process.exit(0); });
 }
 export function nyalakan() {
 	if (g.__tick) clearInterval(g.__tick);
 	if (!PRODUKSI) { if (!setting('awal')) resetDemo(); else { const last = get<{ t: string | null }>('select max(tanggal) t from hasil')?.t ?? hariIni(), min = geser(hariIni(), -89), dari = geser(last, -1); tx(() => isi(dari < min ? min : dari, true)); } }
-	pantau(false); siapkanBerhenti();
+	pantau(false); siapkanBerhenti(); mulaiRelay();
 	g.__tick = setInterval(() => { try { if (sim().aktif) return; if (!PRODUKSI) isi(geser(hariIni(), -1), false); pantau(); } catch (e) { console.error('[jadwal]', e); } }, 5000);
 }
