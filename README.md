@@ -80,6 +80,8 @@ Jangan menyalin `hub.db` langsung saat Hub jalan, karena data terbaru masih ada 
 
 ## Pasang Hub di Windows
 
+Folder Hub boleh di mana saja (contoh di bawah `C:\wifi-hub`, bisa juga `D:\wifi-hub`). Perintah service dan Task Scheduler dijalankan di PowerShell sebagai Administrator.
+
 Perlu Windows 10/11 64-bit, Node.js LTS terbaru (26; minimal 22.13), installer Windows x64 `.msi` dari nodejs.org dan Git for Windows.
 
 1. Ambil kode dan siapkan (PowerShell):
@@ -93,7 +95,7 @@ Perlu Windows 10/11 64-bit, Node.js LTS terbaru (26; minimal 22.13), installer W
 2. Buka `hub.env`, isi `ADMIN_PASSWORD` (minimal 10 karakter).
 3. Coba jalankan: `npm start`, buka `http://localhost:3000` di Hub, masuk dengan akun `ga`. Tekan Ctrl+C untuk berhenti, lalu hapus baris `ADMIN_PASSWORD` dari `hub.env`.
 4. Jadikan Windows service supaya jalan sendiri setelah restart: lihat petunjuk di `deploy\windows\wifi-hub.xml` (WinSW). Log service ada di folder yang sama. Lalu ikuti bagian "Supaya tidak putus".
-5. Cadangan harian lewat Task Scheduler: program `C:\Program Files\nodejs\node.exe`, argumen `scripts\cadangkan.mjs D:\cadangan-wifi-hub`, start in `C:\wifi-hub`. Taruh salinan di disk atau folder lain.
+5. Cadangan harian lewat Task Scheduler: program `C:\Program Files\nodejs\node.exe`, argumen `scripts\cadangkan.mjs D:\cadangan-wifi-hub`, start in = folder Hub. Taruh salinan di disk atau folder lain.
 
 Memperbarui versi. Database di `data\` tidak ikut Git dan tidak tersentuh:
 
@@ -167,7 +169,8 @@ Langkah 1, 2, 5 dan 8 berlaku untuk semua jalur. Langkah lain hanya kalau memaka
    ```
 5. **Penjaga tiap 5 menit.** Menyalakan service yang berhenti, dan menyalakan ulang Hub kalau tidak menjawab di `/api/sehat`. Catatannya di `deploy\windows\jaga-hub.log`:
    ```powershell
-   $a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\wifi-hub\deploy\windows\jaga-hub.ps1'
+   cd C:\wifi-hub   # folder Hub, misalnya D:\wifi-hub
+   $a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$PWD\deploy\windows\jaga-hub.ps1`"
    $t = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)
    Register-ScheduledTask -TaskName 'WiFi Hub - jaga' -Action $a -Trigger $t -User 'SYSTEM' -RunLevel Highest
    ```
