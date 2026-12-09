@@ -1,0 +1,20 @@
+<!-- Menjalankan Hub sebagai Windows service dengan WinSW 2.12 (https://github.com/winsw/winsw/releases).
+     Unduh WinSW-x64.exe, ganti namanya menjadi wifi-hub.exe, taruh di folder ini, lalu jalankan
+     PowerShell sebagai Administrator:  .\wifi-hub.exe install  dan  .\wifi-hub.exe start
+     Sesuaikan <workingdirectory> kalau folder Hub bukan C:\wifi-hub. -->
+<service>
+  <id>wifi-hub</id>
+  <name>WiFi Hub</name>
+  <description>Dashboard monitoring WiFi per lantai (Mini PC Hub)</description>
+  <executable>C:\Program Files\nodejs\node.exe</executable>
+  <arguments>--env-file=hub.env scripts\hub.mjs</arguments>
+  <workingdirectory>C:\wifi-hub</workingdirectory>
+  <startmode>Automatic</startmode>
+  <onfailure action="restart" delay="10 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>20 sec</stoptimeout>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+</service>

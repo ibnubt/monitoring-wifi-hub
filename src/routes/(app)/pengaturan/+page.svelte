@@ -1,0 +1,20 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { toast } from 'svelte-sonner';
+	import { act } from '#lib/actions.js';
+	import { waktu } from '#lib/format.js';
+	let { data } = $props();
+	let token = $state<{ no: number; t: string } | null>(null);
+	async function salin(t: string) { try { await navigator.clipboard.writeText(t); toast.success('Token disalin'); } catch { toast.error('Salin manual dari kotak token'); } }
+</script>
+<div class="kop-h"><div><h1>Pengaturan</h1><div class="muted">Untuk pemasangan. Tidak dipakai sehari-hari.</div></div></div>
+<div class="grid g-2" style="align-items: start">
+	<div class="stack">
+		<form class="card" method="POST" action="?/batas" use:enhance={act({ reset: false })}><div class="card-head"><div><div class="card-title">Batas status</div><div class="card-sub">Di bawah batas ini, status menjadi perlu dicek. Nilai awal adalah usulan.</div></div></div><div class="card-body stack" style="gap: 12px">
+			<label class="field"><span>Unduh minimal (Mbps)</span><input class="input" type="number" name="unduh" min="1" value={data.batas.unduh} required /></label><label class="field"><span>Unggah minimal (Mbps)</span><input class="input" type="number" name="unggah" min="1" value={data.batas.unggah} required /></label><label class="field"><span>Sinyal WiFi disebut lemah di bawah (dBm)</span><input class="input" type="number" name="sinyal" min="-100" max="-20" value={data.batas.sinyal} required /></label><div><button class="btn primary">Simpan batas</button></div></div></form>
+		<form class="card" method="POST" action="?/sandi" use:enhance={act()}><div class="card-head"><div class="card-title">Ganti kata sandi</div></div><div class="card-body stack" style="gap: 12px"><input class="sr-only" autocomplete="username" value={data.user.username} readonly tabindex="-1" aria-hidden="true" /><label class="field"><span>Kata sandi lama</span><input class="input" type="password" name="lama" autocomplete="current-password" required /></label><label class="field"><span>Kata sandi baru (minimal 10 karakter)</span><input class="input" type="password" name="baru" autocomplete="new-password" minlength="10" required /></label><div><button class="btn">Ganti kata sandi</button></div></div></form>
+	</div>
+	<div class="card"><div class="card-head"><div><div class="card-title">Token mini PC</div><div class="card-sub">Satu token per lantai. Kalau unit diganti cadangan atau hilang, buat token baru untuk lantai itu. Token lama langsung tidak berlaku.{#if data.asing} <b>24 jam terakhir: {data.asing} kiriman dengan token tidak dikenal.</b>{/if}</div></div></div>
+		{#if token}<div class="card-body stack" style="gap: 8px; padding-bottom: 4px"><b>Token lantai {token.no}, hanya ditampilkan sekali</b><div class="token">{token.t}</div><div class="row"><button class="btn primary sm" onclick={() => salin(token!.t)}>Salin</button><button class="btn sm" onclick={() => (token = null)}>Selesai</button></div></div>{/if}
+		<div class="card-body flush"><table class="table form"><thead><tr><th>Lantai</th><th>Laporan terakhir</th><th title="Alamat mini PC di jaringan kantor, untuk SSH. Dikirim mini PC bersama laporan.">IP LAN</th><th>Token</th><th></th></tr></thead><tbody>{#each data.list as l (l.no)}<tr><td><b>{l.no}</b></td><td class="num" style="text-align: left" title={l.ip_kirim ? `Dikirim dari IP publik ${l.ip_kirim}` : undefined}>{waktu(l.terakhir)}{#if l.tolak}<div class="muted" style="font-size: 11px">{l.tolak} kiriman ditolak, 24 jam</div>{/if}</td><td class="num" style="text-align: left" title={l.ip_lan_at ? `Dilaporkan ${waktu(l.ip_lan_at)}` : undefined}>{l.ip_lan ?? '—'}</td><td>{l.aktif ? 'Aktif' : 'Belum dibuat'}</td><td class="right"><form method="POST" action="?/token" use:enhance={act({ onSuccess: (d) => (token = { no: Number(d?.no), t: String(d?.token) }) })}><input type="hidden" name="no" value={l.no} /><button class="btn sm">{l.aktif ? 'Ganti' : 'Buat'}</button></form></td></tr>{/each}</tbody></table></div></div>
+</div>

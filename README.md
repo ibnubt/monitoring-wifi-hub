@@ -1,0 +1,119 @@
+# Monitoring WiFi per lantai · dashboard
+
+Dashboard Mini PC Hub: 16 lantai, 3 putaran tes per hari (08:30, 12:00, 15:30), slot 5 menit per lantai. Dibangun dari `../wireframe/Definisi dan Wireframe - Dashboard WiFi.pptx`.
+Tiga halaman: **Ringkasan** (pimpinan), **Per lantai** (Tim GA), **Riwayat** (dan Export CSV). Semuanya mengisi satu layar tanpa digulir (lebar 1180 px ke atas).
+Svelte 5, SvelteKit, TypeScript, SQLite bawaan Node, ECharts, GSAP, Threlte + Three.js (gedung 3D), GLSL, Lucide. Gedung punya dua versi: **ringan** (SVG, untuk semua komputer) dan **3D**. Laptop kantor (grafis Intel HD/UHD, 4 thread, memori 4 GB, atau tanpa kartu grafis) otomatis memakai versi ringan. Tombol 2D/3D di pojok gedung menggantinya.
+
+## Menjalankan demo
+
+Klik dua kali `Buka Dashboard.command`, atau `npm install && npm run demo`, lalu buka http://localhost:5182 (hanya dari komputer ini) dan klik **Masuk ke demo**.
+Semua angka adalah data contoh. Tombol **Simulasi** memutar satu putaran data contoh di dashboard. Tombol itu tidak mengirim apa pun ke mini PC.
+
+## Arah komunikasi
+
+Hanya mini PC yang menghubungi Hub, di dalam slotnya, setelah login portal. Hub tidak bisa mengirim perintah ke mini PC. Jadwal dan aturan ulang tersimpan di mini PC:
+
+- Paling banyak 2 percobaan di slot yang sama. Percobaan ke-2 hanya kalau waktunya cukup. Berhenti menit ke-4.30 (usulan, diukur di mini PC asli). Logout selalu dijalankan.
+- Gagal dua kali: dites lagi di putaran berikutnya. Kalau masih online, laporan gagal dikirim. Kalau tidak, catatannya menyusul bersama laporan putaran berikutnya.
+- Jam mini PC disamakan setiap kali login.
+
+Program di mini PC belum termasuk di sini.
+
+## Status
+
+| Status | Kapan muncul |
+|---|---|
+| OK / Perlu dicek | Laporan masuk. Dibandingkan dengan batas unduh, unggah, dan sinyal |
+| Gagal: tes tidak selesai | Laporan masuk, isinya tes tidak selesai |
+| Gagal: laporan tidak masuk | 5 menit setelah slot selesai, laporan belum diterima. Catatan yang menyusul melengkapi penyebabnya |
+| Menunggu / Menunggu laporan / Sedang tes | Slot belum mulai / slot selesai, laporan ditunggu / slot berjalan |
+| Belum dipasang | Lantai ini belum pernah melapor, tidak dihitung |
+
+**Biasanya** = rata-rata 7 hari sebelumnya. **Garis waktu** di Ringkasan memutar ulang satu hari dari data yang tersimpan.
+
+**Kejadian satu gedung** tidak dihitung sebagai masalah lantai: *koneksi internet lambat* (setengah lantai atau lebih lambat pada putaran yang sama, minimal 3) dan *semua lantai tidak melapor*.
+**Lantai bermasalah**: minimal 2 kejadian dalam 30 hari, di luar kejadian satu gedung.
+Batas awal (50 Mbps, 20 Mbps, -67 dBm) adalah usulan, diubah di Pengaturan. Sinyal tampil Kuat atau Lemah dan mewakili titik mini PC, bukan seluruh lantai. Ping hanya di CSV.
+
+## Menjaga tetap ringan
+
+Tidak ada animasi tak berujung di halaman biasa, loop 3D berhenti saat diam, dan elemen halaman tidak boleh dipindah ke luar halamannya (halaman lama jadi tidak terhapus). Hitungan halaman dipakai bersama oleh semua pembuka, paling lama 2 detik atau sampai data berubah.
+
+## Menghentikan server
+
+Ctrl+C atau `SIGTERM` menutup jadwal, sambungan langsung, dan database, lalu proses keluar (terukur di bawah 0,2 detik). Layar yang terbuka tersambung lagi sendiri setelah server menyala. Semua timer server harus ikut dihentikan di `siapkanBerhenti()` (`sim.ts`). Kalau tidak, proses lama tetap hidup dan menulis ke database yang sama.
+
+## Aturan grafik
+
+Semua grafik memakai `src/lib/components/EChart.svelte`.
+
+- Jangan menyalakan `useDirtyRect`. Bagian grafik hilang setelah hover.
+- Sumbu selalu diganti utuh (`replaceMerge`). Batas lama yang tertinggal membuat sumbu terbalik atau batang terpotong.
+
+## Receiver API
+
+Buat token di Pengaturan, pasang di mini PC lantai, lalu kirim:
+
+```bash
+curl -X POST https://ALAMAT-HUB/api/hasil \
+  -H "Authorization: Bearer TOKEN" -H "Content-Type: application/json" \
+  -d '{"tanggal":"2026-11-30","putaran":"08:30","percobaan":1,"waktu":"2026-11-30T08:31:10+07:00",
+       "sinyal_dbm":-52,"ping_ms":14.2,"unduh_mbps":96.4,"unggah_mbps":48.1,"ip_lan":"10.20.30.15"}'
+```
+
+- Berhasil di percobaan ke-2: `"percobaan":2,"percobaan_awal_gagal_di":"Login"`. Tes tidak selesai: `"gagal_di":"Tes"`, nilai ukur boleh kosong. Catatan yang menyusul: sama, dengan `tanggal` dan `putaran` slot yang gagal (diterima sampai 7 hari).
+- Laporan berhasil tidak pernah tertimpa.
+- `sinyal_dbm` harus negatif. Nilai 0 ditolak, karena beberapa driver WiFi mengisi 0 saat sinyal tidak terbaca.
+- `ip_lan` boleh tidak diisi. Kalau diisi, tampil di Pengaturan sebagai alamat SSH mini PC.
+- Setiap kiriman dicatat di tabel `kiriman` selama 90 hari: waktu, lantai, IP pengirim, kode jawaban, pesan.
+- Batas: 60 kiriman per jam per lantai, dan 20 token salah per 10 menit per IP. Lewat batas dijawab `429` dengan `Retry-After`. Mini PC menyimpan laporannya di antrean lalu mengirim lagi nanti.
+
+## Database
+
+SQLite bawaan Node (`node:sqlite`), satu file `data/hub.db`, tanpa server database terpisah. Perkiraan 8 MB untuk 3 tahun laporan 16 lantai.
+Jangan menyalin `hub.db` langsung saat Hub jalan, karena data terbaru masih ada di file `-wal`. Pakai `npm run cadangkan -- <folder>`: salinannya utuh walau Hub sedang jalan, dan 30 salinan terakhir disimpan.
+
+## Pasang Hub di Windows
+
+Perlu Windows 10/11 64-bit, Node.js 24 LTS (installer `.msi` dari nodejs.org) dan Git for Windows.
+
+1. Ambil kode dan siapkan (PowerShell):
+   ```powershell
+   git clone <URL-REPO> C:\wifi-hub
+   cd C:\wifi-hub
+   npm ci
+   npm run build
+   copy hub.env.contoh hub.env
+   ```
+2. Buka `hub.env`, isi `ADMIN_PASSWORD` (minimal 10 karakter).
+3. Coba jalankan: `npm start`, buka `http://localhost:3000` di Hub, masuk dengan akun `ga`. Tekan Ctrl+C untuk berhenti, lalu hapus baris `ADMIN_PASSWORD` dari `hub.env`.
+4. Jadikan Windows service supaya jalan sendiri setelah restart: lihat petunjuk di `deploy\windows\wifi-hub.xml` (WinSW). Log service ada di folder yang sama.
+5. Cadangan harian lewat Task Scheduler: program `C:\Program Files\nodejs\node.exe`, argumen `scripts\cadangkan.mjs D:\cadangan-wifi-hub`, start in `C:\wifi-hub`. Taruh salinan di disk atau folder lain.
+
+Memperbarui versi. Database di `data\` tidak ikut Git dan tidak tersentuh:
+
+```powershell
+cd C:\wifi-hub
+.\deploy\windows\wifi-hub.exe stop
+git pull
+npm ci
+npm run build
+.\deploy\windows\wifi-hub.exe start
+```
+
+## Akses dari luar: Cloudflare Tunnel
+
+Hub hanya mendengar `127.0.0.1`. Mini PC lantai dan pembuka dashboard masuk lewat Cloudflare Tunnel: Hub yang membuka sambungan keluar ke Cloudflare. Tidak perlu IP tetap, port forwarding, atau port terbuka di router. Butuh domain yang DNS-nya dikelola di Cloudflare.
+
+1. Pasang `cloudflared` (file `.msi` dari github.com/cloudflare/cloudflared/releases).
+2. Di dashboard Cloudflare Zero Trust, buat tunnel baru (Cloudflared), pilih Windows, lalu jalankan perintah `cloudflared.exe service install <token>` yang diberikan, di PowerShell Administrator.
+3. Tambah public hostname, misalnya `wifi-hub.<domain>`, dengan service `http://localhost:3000`.
+4. Di `hub.env`: `ORIGIN=https://wifi-hub.<domain>` dan aktifkan `ADDRESS_HEADER=CF-Connecting-IP`. Restart service. Sejak ini dashboard selalu dibuka lewat alamat Cloudflare, juga dari Hub sendiri.
+5. Opsional, Cloudflare Access: satu aplikasi untuk `wifi-hub.<domain>` yang hanya mengizinkan email tim, dan satu aplikasi untuk path `/api/hasil` dengan aturan Bypass, supaya mini PC tetap bisa mengirim dengan token.
+
+## Pasang Hub di Linux
+
+Perlu **Node.js 22.13 atau lebih baru** (disarankan 24). Node dari `apt` Ubuntu 24.04 terlalu lama, pasang dari NodeSource. Langkahnya sama dengan Windows (`npm ci`, `npm run build`, `hub.env`, `npm start`). Jalankan sebagai service systemd dengan `WorkingDirectory` di folder Hub dan `ExecStart=/usr/bin/node --env-file=hub.env scripts/hub.mjs`.
+
+Kebutuhan terukur: memori 70-115 MB. Mini PC 4 inti kelas Intel N100 cukup untuk 100 pembuka bersamaan (uji di Linux dengan jatah CPU setara, bukan di mini PC asli).
+Akun `ga` dibuat saat pertama dijalankan. Mode ini tanpa demo dan simulasi, database terpisah dari demo (`data/hub.db`).

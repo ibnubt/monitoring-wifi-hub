@@ -1,0 +1,11 @@
+node_modules
+/.svelte-kit
+/build
+data/
+.DS_Store
+.env
+.env.*
+hub.env
+cadangan/
+deploy/windows/*.exe
+deploy/windows/*.log
