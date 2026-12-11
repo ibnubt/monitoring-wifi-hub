@@ -34,7 +34,7 @@
 		return () => { removeEventListener('pagehide', tutup); removeEventListener('pageshow', kembali); tutup(); ch?.close(); live.connected = false; live.sim = null; };
 	});
 </script>
-<header class="atas"><a class="merek" href="/"><img class="dan" src="/brand/danantara.png" alt="Danantara Indonesia" /><img src="/brand/plniconplus.png" alt="PLN Icon Plus" /><b>Monitoring WiFi</b></a>
+<header class="atas"><a class="merek" href="/"><img class="dan" src="/brand/danantara.png" alt="Danantara Indonesia" /><img src="/brand/plniconplus.png" alt="PLN Icon Plus" /><b>Pemantauan WiFi per Lantai</b></a>
 	<nav aria-label="Navigasi utama">{#each [['/', 'Ringkasan'], ['/lantai', 'Per lantai'], ['/riwayat', 'Riwayat']] as [h, n] (h)}<a href={h} class:on={page.url.pathname === h} aria-current={page.url.pathname === h ? 'page' : undefined}>{n}</a>{/each}</nav>
 	<div class="kanan" bind:clientWidth={lebarKanan}>{#if data.demo}<span class="contoh"><b>Data contoh</b><span class="panjang">, bukan hasil pengukuran</span></span>{/if}<span class="small muted langsung"><span class="dot" class:live={live.connected} class:demo={!live.connected}></span>{live.connected ? `Diperbarui ${jam(live.at)}` : 'Menyambung…'}</span><a class="btn ghost sm" href="/pengaturan" aria-label="Pengaturan" title="Pengaturan"><Settings size={17} /></a><form method="POST" action="/logout"><button class="btn ghost sm" aria-label="Keluar" title="Keluar"><LogOut size={17} /></button></form></div></header>
 <main class="isi" style="--kanan: {lebarKanan}px" class:dim={!!navigating.to && navigating.to.url.pathname !== page.url.pathname}>{@render children()}</main>

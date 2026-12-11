@@ -1,4 +1,6 @@
-# Monitoring WiFi per lantai · dashboard
+# Sistem Pemantauan Kualitas Fasilitas WiFi per Lantai dengan Tes Otomatis
+
+Dashboard dan Mini PC Hub. Nama pendek di layar: **Pemantauan WiFi per Lantai**.
 
 Dashboard Mini PC Hub: 16 lantai, 3 putaran tes per hari (08:30, 12:00, 15:30), slot 5 menit per lantai. Dibangun dari `../wireframe/Definisi dan Wireframe - Dashboard WiFi.pptx`.
 Tiga halaman: **Ringkasan** (pimpinan), **Per lantai** (Tim GA), **Riwayat** (dan Export CSV). Semuanya mengisi satu layar tanpa digulir (lebar 1180 px ke atas).
