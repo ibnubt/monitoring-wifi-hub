@@ -3,13 +3,15 @@
 // Satu kali jalan = satu tes: Connect, Login, Tes, Kirim, Logout, Disconnect. Langkahnya sama dengan yang dicatat Hub.
 // Jalan di macOS (uji coba laptop) dan Windows (mini PC), perlu Node.js 22 atau lebih baru, tanpa paket tambahan.
 // Bagian WiFi dipisah per sistem operasi: wifi-mac.mjs dan wifi-windows.mjs. Sisanya sama.
-// Password WiFi tidak pernah dibaca atau disimpan program ini.
+// Password WiFi tidak pernah dibaca program ini. Password bulanan di Windows diurus sandi.mjs dan sandi.ps1.
 //
 //   node minipc/tes.mjs                  satu tes lengkap: pindah ke SSID di lantai.env, ukur, kirim, putus
 //   node minipc/tes.mjs --tanpa-pindah   ukur di jaringan yang sedang dipakai, tanpa pindah dan tanpa putus
 //   node minipc/tes.mjs --putaran 12:00  isi putaran laporan (bawaan: putaran terakhir yang sudah mulai hari ini)
 //   --percobaan 2 --awal Login            percobaan ke-2 di slot yang sama (dipakai jalan.mjs)
 //   --tetap-tersambung                    Windows: setelah diputus, WiFi disambung lagi (untuk mencoba di PC tanpa kabel LAN)
+//   --perbarui                            sebelum diputus, ambil versi program terbaru dari cabang rilis (dipakai jalan.mjs sore)
+//   --periksa                             hanya memeriksa program bisa dimuat, lalu keluar (dipakai perbarui.mjs)
 // Kode keluar: 0 berhasil, 10 gagal di Connect, 11 Login, 12 Tes, 13 Kirim, 2 salah perintah.
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -18,6 +20,8 @@ import os from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tesKecepatan } from './kecepatan.mjs';
+import { perbarui, versi } from './perbarui.mjs';
+import * as sandi from './sandi.mjs';
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 // Folder hasil dan antrean. Bawaan: folder program ini. Uji otomatis memakai folder sementara.
@@ -38,6 +42,8 @@ const PUTARAN = ['08:30', '12:00', '15:30'], BATAS_SLOT = 270_000, HARI = 86_400
 const LANGKAH = ['Connect', 'Login', 'Tes', 'Kirim', 'Logout', 'Disconnect'];
 const PERCOBAAN = Number(nilai('--percobaan') ?? 1), AWAL = nilai('--awal') ?? null;
 if (![1, 2].includes(PERCOBAAN) || (AWAL && !LANGKAH.includes(AWAL))) { console.error('--percobaan harus 1 atau 2, --awal salah satu dari ' + LANGKAH.join(', ')); process.exit(2); }
+if (ada('--periksa')) { console.log('ok'); process.exit(0); }
+const AKAR = join(DIR, '..');
 
 const tidur = (ms) => new Promise((r) => setTimeout(r, ms));
 const WIB = 7 * 3_600_000, iso = (ms) => new Date(ms + WIB).toISOString().slice(0, 19) + '+07:00';
@@ -135,10 +141,31 @@ if (TANPA_PINDAH) await jalankan('Connect', async () => {
 	return { lewat: true, ket: `Dilewati (--tanpa-pindah). Jaringan sekarang: ${i.ssid ?? (i.keamanan ? `${i.keamanan}, nama disembunyikan sistem` : 'tidak terbaca')}${i.bssid ? `, BSSID ${i.bssid}` : ''}` };
 });
 else if (!(await jalankan('Connect', async () => {
-	const cara = await wifi.sambung(SSID, (i) => wifi.cocok(i, SSID, ENTERPRISE));
-	const i = await tunggu(async () => { const i = await wifi.info(); return { ...i, ok: wifi.cocok(i, SSID, ENTERPRISE) }; }, 30_000);
+	const cocokFn = (i) => wifi.cocok(i, SSID, ENTERPRISE);
+	const tunggu30 = () => tunggu(async () => { const i = await wifi.info(); return { ...i, ok: cocokFn(i) }; }, 30_000);
+	const cara = await wifi.sambung(SSID, cocokFn);
+	let i = await tunggu30(), sandiBaru = null;
+	// Windows: kalau permintaan sambung terkirim tetapi tidak tersambung, password kemungkinan sudah diganti.
+	if (!i?.ok && cara === 'diminta' && sandi.siap(E)) {
+		const st = sandi.bacaStatus(DATA);
+		const t = sandi.tebakan(st, mulai, E.LANTAI, putaran);
+		if (!t.bulan) throw new Error(`Belum tersambung ke ${SSID} setelah 30 detik (password ${st.aktif ? sandi.label(st.aktif) : 'tersimpan'}). Password bulan lain tidak dicoba sekarang: ${t.alasan}.`);
+		const guid = (await wifi.info()).guid;
+		sandi.tulisStatus(DATA, { ...st, tebak: { bulan: t.bulan, tanggal: tgl(mulai) } });
+		await sandi.pasangBulan(t.bulan, guid, SSID);
+		await wifi.putus({}).catch(() => {});
+		await wifi.sambung(SSID);
+		i = await tunggu30();
+		if (i?.ok) { sandi.tulisStatus(DATA, { aktif: t.bulan, tersimpan: tgl(mulai) }); sandiBaru = t.bulan; }
+		else {
+			sandi.tulisStatus(DATA, { ...st, tebak: { bulan: t.bulan, tanggal: tgl(mulai) }, gagal: (st.gagal ?? 0) + 1 });
+			// Kembalikan password yang terakhir berhasil. Password lama yang ditolak tidak menambah hitungan salah password.
+			if (st.aktif) await sandi.pasangBulan(st.aktif, guid, SSID).catch(() => {});
+			throw new Error(`Belum tersambung ke ${SSID}. Password ${st.aktif ? sandi.label(st.aktif) : 'tersimpan'} dan ${sandi.label(t.bulan)} sama-sama tidak berhasil. Password baru dicoba lagi besok. Kalau password diganti di luar pola, jalankan pasang.cmd.`);
+		}
+	}
 	if (!i?.ok) throw new Error(`Belum tersambung ke ${SSID} setelah 30 detik`);
-	return `Tersambung ke ${i.ssid ?? SSID} (${i.keamanan})${i.bssid ? `, BSSID ${i.bssid}` : ''}, ${cara === 'otomatis' ? 'sistem bergabung sendiri' : 'atas perintah program'}`;
+	return `Tersambung ke ${i.ssid ?? SSID} (${i.keamanan})${i.bssid ? `, BSSID ${i.bssid}` : ''}, ${cara === 'otomatis' ? 'sistem bergabung sendiri' : 'atas perintah program'}${sandiBaru ? `, memakai password ${sandi.label(sandiBaru)}` : ''}`;
 }))) gagal_di = 'Connect';
 
 if (!gagal_di && !(await jalankan('Login', async () => {
@@ -162,7 +189,8 @@ if (!gagal_di && !(await jalankan('Tes', async () => {
 	return `Sinyal ${ukur.sinyal_dbm} dBm, ping ${ukur.ping_ms} ms, unduh ${ukur.unduh_mbps} Mbps, unggah ${ukur.unggah_mbps} Mbps (server ${s.server})`;
 }))) gagal_di = 'Tes';
 
-const laporan = { tanggal: tgl(mulai), putaran, percobaan: PERCOBAAN, ...(AWAL ? { percobaan_awal_gagal_di: AWAL } : {}), waktu: iso(waktu ?? mulai), ...ukur, ip_lan: ipLan(nama), gagal_di };
+const VERSI = await versi(AKAR);
+const laporan = { tanggal: tgl(mulai), putaran, percobaan: PERCOBAAN, ...(AWAL ? { percobaan_awal_gagal_di: AWAL } : {}), waktu: iso(waktu ?? mulai), ...ukur, ip_lan: ipLan(nama), gagal_di, ...(VERSI ? { versi: VERSI } : {}) };
 
 const terkirim = await jalankan('Kirim', async () => {
 	if (!E.RELAY_URL) return { lewat: true, ket: 'RELAY_URL di lantai.env masih kosong. Hasil hanya disimpan di folder hasil.' };
@@ -187,6 +215,15 @@ if (!terkirim && !gagal_di) gagal_di = 'Kirim';
 
 await jalankan('Logout', async () => ({ lewat: true, ket: TANPA_PINDAH ? 'Dilewati (--tanpa-pindah)' : ENTERPRISE ? `Tidak perlu: login ${SSID} (802.1X) berakhir saat WiFi diputus` : 'Logout portal belum dibuat' }));
 
+// Pembaruan program, hanya saat ada internet. Tidak dihitung sebagai langkah tes, jadi kegagalannya tidak masuk laporan.
+if (ada('--perbarui')) await jalankan('Perbarui', async () => {
+	// Hanya di mini PC. Di laptop pengembang, checkout -f akan membuang perubahan yang belum disimpan.
+	if (!WIN) return { lewat: true, ket: 'Dilewati: pembaruan otomatis hanya untuk mini PC Windows' };
+	if (gagal_di === 'Connect' || gagal_di === 'Login') return { lewat: true, ket: 'Dilewati: tidak ada internet' };
+	if (Date.now() - mulai > 150_000) return { lewat: true, ket: 'Dilewati: sisa waktu slot tidak cukup' };
+	return perbarui({ akar: AKAR, lantai: Number(E.LANTAI), data: DATA });
+});
+
 if (TANPA_PINDAH) await jalankan('Disconnect', async () => ({ lewat: true, ket: 'Dilewati (--tanpa-pindah)' }));
 // Mac selalu disambung lagi (laptop dipakai sehari-hari). Mini PC Windows dibiarkan terputus sampai slot berikutnya.
 else await jalankan('Disconnect', () => wifi.putus({ ssid: SSID, sudahCocok: (i) => wifi.cocok(i, SSID, ENTERPRISE), kembali: !WIN || ada('--tetap-tersambung') }));
@@ -195,9 +232,9 @@ else await jalankan('Disconnect', () => wifi.putus({ ssid: SSID, sudahCocok: (i)
 const total = Date.now() - mulai;
 mkdirSync(join(DATA, 'hasil'), { recursive: true });
 const berkas = join(DATA, 'hasil', `${tgl(mulai)}.jsonl`);
-appendFileSync(berkas, JSON.stringify({ mulai: iso(mulai), ssid: SSID, sistem: process.platform, total_ms: total, server, langkah, laporan }) + '\n');
+appendFileSync(berkas, JSON.stringify({ mulai: iso(mulai), ssid: SSID, sistem: process.platform, versi: VERSI, total_ms: total, server, langkah, laporan }) + '\n');
 
-console.log(`\nTes WiFi ${TANPA_PINDAH ? '(jaringan yang sedang dipakai)' : SSID}${E.LANTAI ? `, lantai ${E.LANTAI}` : ''}  ${tgl(mulai)} ${iso(mulai).slice(11, 19)} WIB, putaran ${putaran}, percobaan ${PERCOBAAN}\n`);
+console.log(`\nTes WiFi ${TANPA_PINDAH ? '(jaringan yang sedang dipakai)' : SSID}${E.LANTAI ? `, lantai ${E.LANTAI}` : ''}  ${tgl(mulai)} ${iso(mulai).slice(11, 19)} WIB, putaran ${putaran}, percobaan ${PERCOBAAN}${VERSI ? `, versi ${VERSI}` : ''}\n`);
 for (const l of langkah) console.log(`  ${l.langkah.padEnd(11)} ${l.status.padEnd(6)} ${(l.status === 'lewat' ? '' : detik(l.ms)).padStart(8)}  ${l.ket}`);
 console.log(`\n  Total ${detik(total)} (batas satu slot 4 menit 30 detik${total > BATAS_SLOT ? ', TERLEWATI' : ''})`);
 console.log(`  ${gagal_di ? `Gagal di ${gagal_di}` : 'Berhasil'}. Catatan lengkap: ${berkas}\n`);

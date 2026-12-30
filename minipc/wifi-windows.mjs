@@ -1,6 +1,6 @@
 // Bagian WiFi untuk Windows (mini PC lantai). Memakai perintah bawaan Windows: netsh wlan.
-// BELUM DIUJI DI WINDOWS. Diuji hanya dengan contoh keluaran netsh (uji-minipc.mjs).
-// Profil jaringan harus sudah ada di Windows (dibuat saat bergabung pertama kali), jadi password tidak disentuh di sini.
+// Diuji di mini PC lantai 1 (Windows 11, Intel AX211) dan dengan contoh keluaran netsh (uji-minipc.mjs).
+// Profil jaringan harus sudah ada di Windows (dibuat saat bergabung pertama kali). Password bulanan diurus sandi.mjs.
 // Label netsh mengikuti bahasa Windows. Yang dibaca: SSID, BSSID, Rssi (Windows 11), atau Signal/Sinyal dalam persen.
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -25,6 +25,7 @@ export function bacaInterfaces(o) {
 	const keadaan = f(/^\s*(?:State|Status|Keadaan)\s*:\s*(.+)$/im) ?? '';
 	return {
 		nama,
+		guid: f(/^\s*GUID\s*:\s*([0-9a-f]{8}-[0-9a-f-]{27})/im),
 		keadaan,
 		tersambung: !!ssid && !/disconnect|authenticat|associat|discover|terputus|mengautentikasi|menghubungkan/i.test(keadaan),
 		ssid,
