@@ -21,9 +21,12 @@ export function bacaInterfaces(o) {
 	const nama = f(/^\s*(?:Name|Nama)\s*:\s*(.+)$/im);
 	const ssid = f(/^\s*SSID\s*:\s*(.+)$/m);
 	const rssi = f(/^\s*Rssi\s*:\s*(-?\d+)/im), persen = f(/^\s*(?:Signal|Sinyal)\s*:\s*(\d+)\s*%/im);
+	// Saat masih login 802.1X, SSID sudah tampil tetapi belum tersambung. Label keadaan mengikuti bahasa Windows.
+	const keadaan = f(/^\s*(?:State|Status|Keadaan)\s*:\s*(.+)$/im) ?? '';
 	return {
 		nama,
-		tersambung: !!ssid,
+		keadaan,
+		tersambung: !!ssid && !/disconnect|authenticat|associat|discover|terputus|mengautentikasi|menghubungkan/i.test(keadaan),
 		ssid,
 		bssid: f(/^\s*(?:AP )?BSSID\s*:\s*([0-9a-f:]{17})/im),
 		keamanan: f(/^\s*(?:Authentication|Autentikasi)\s*:\s*(.+)$/im),
@@ -48,9 +51,20 @@ export const cocok = (inf, ssid) => inf.tersambung && inf.ssid === ssid;
 export async function sambung(ssid, sudahCocok) {
 	if (sudahCocok?.(await info())) return 'otomatis';
 	if (/["\r\n]/.test(ssid)) throw new Error('Nama SSID tidak valid');
-	const o = await netsh(`connect name="${ssid}" interface="${await antarmuka()}"`, 30_000).catch((e) => { throw new Error(String(e.stdout || e.message).trim()); });
-	if (!/success|berhasil/i.test(o)) throw new Error(o.trim());
-	return 'diminta';
+	const kartu = await antarmuka();
+	let galat = '';
+	for (let i = 0; i < 3; i++) {
+		try {
+			const o = await netsh(`connect name="${ssid}" interface="${kartu}"`, 30_000);
+			if (/success|berhasil/i.test(o)) return 'diminta';
+			galat = o.trim();
+		} catch (e) { galat = String(e.stdout || e.message).trim(); }
+		// Windows hanya menyambung ke jaringan yang ada di hasil pindai terakhir ("not available to connect").
+		// Memutus sambungan membuat Windows memindai ulang. Diuji di mini PC lantai 1, 30-12-2026.
+		await netsh(`disconnect interface="${kartu}"`).catch(() => {});
+		await tidur(5000);
+	}
+	throw new Error(`${galat} (sudah dicoba 3 kali)`);
 }
 
 /** Memutus WiFi. kembali = sambungkan lagi sesudahnya (--tetap-tersambung, untuk mencoba di PC yang internetnya hanya lewat WiFi). */

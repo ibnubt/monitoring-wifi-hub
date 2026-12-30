@@ -41,6 +41,10 @@ i = bacaInterfaces(win11.replace(/^\s*Rssi.*$/m, '').replace('AP BSSID', 'BSSID'
 cek('netsh tanpa Rssi: 84% dibaca -58 dBm', i.sinyal_dbm === -58 && i.bssid === '3c:a8:2a:11:22:33', JSON.stringify(i));
 i = bacaInterfaces(win11.replace('Name    ', 'Nama    ').replace('Signal  ', 'Sinyal  ').replace('Authentication', 'Autentikasi   ').replace(/^\s*Rssi.*$/m, ''));
 cek('netsh berlabel Indonesia', i.nama === 'Wi-Fi' && i.sinyal_dbm === -58 && i.enterprise, JSON.stringify(i));
+i = bacaInterfaces(win11.replace('State                  : connected', 'State                  : authenticating'));
+cek('netsh masih login 802.1X: belum dianggap tersambung', !i.tersambung && i.ssid === 'PLN Net', JSON.stringify(i));
+i = bacaInterfaces(win11.replace(/\n/g, '\r\n'));
+cek('netsh dengan akhir baris Windows (CRLF)', i.tersambung && i.ssid === 'PLN Net' && i.sinyal_dbm === -58, JSON.stringify(i));
 i = bacaInterfaces(`\n    Name                   : Wi-Fi\n    State                  : disconnected\n    Radio status           : Hardware On\n`);
 cek('netsh tidak tersambung', !i.tersambung && i.ssid === null && i.sinyal_dbm === null, JSON.stringify(i));
 

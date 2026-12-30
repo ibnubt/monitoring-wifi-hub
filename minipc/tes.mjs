@@ -130,7 +130,10 @@ const nama = await wifi.antarmuka().catch(() => null);
 const ukur = { sinyal_dbm: null, ping_ms: null, unduh_mbps: null, unggah_mbps: null };
 let gagal_di = null, waktu = null, server = null;
 
-if (TANPA_PINDAH) await jalankan('Connect', async () => ({ lewat: true, ket: 'Dilewati (--tanpa-pindah), memakai jaringan yang sedang tersambung' }));
+if (TANPA_PINDAH) await jalankan('Connect', async () => {
+	const i = await wifi.info().catch(() => ({}));
+	return { lewat: true, ket: `Dilewati (--tanpa-pindah). Jaringan sekarang: ${i.ssid ?? (i.keamanan ? `${i.keamanan}, nama disembunyikan sistem` : 'tidak terbaca')}${i.bssid ? `, BSSID ${i.bssid}` : ''}` };
+});
 else if (!(await jalankan('Connect', async () => {
 	const cara = await wifi.sambung(SSID, (i) => wifi.cocok(i, SSID, ENTERPRISE));
 	const i = await tunggu(async () => { const i = await wifi.info(); return { ...i, ok: wifi.cocok(i, SSID, ENTERPRISE) }; }, 30_000);
