@@ -79,6 +79,7 @@ Setiap slot 5 menit. Kalau percobaan pertama gagal di Connect, Login, atau Tes, 
 | Langsung lantai 2 | `C:\wifi-tes\minipc\pasang.cmd 2` |
 | Satu tes sekarang | `node C:\wifi-tes\minipc\tes.mjs` |
 | Ukur saja, tanpa pindah dan putus WiFi | `node C:\wifi-tes\minipc\tes.mjs --tanpa-pindah` |
+| Tes lengkap di PC yang internetnya hanya lewat WiFi (WiFi disambung lagi di akhir) | `node C:\wifi-tes\minipc\tes.mjs --tetap-tersambung` |
 | Hapus jadwal | `C:\wifi-tes\minipc\pasang.cmd hapus` |
 | Perbarui program (saat tersambung internet) | `cd /d C:\wifi-tes` lalu `git pull` |
 

@@ -53,8 +53,14 @@ export async function sambung(ssid, sudahCocok) {
 	return 'diminta';
 }
 
-export async function putus() {
+/** Memutus WiFi. kembali = sambungkan lagi sesudahnya (--tetap-tersambung, untuk mencoba di PC yang internetnya hanya lewat WiFi). */
+export async function putus({ ssid, sudahCocok, kembali = false } = {}) {
 	await netsh(`disconnect interface="${await antarmuka()}"`);
-	for (let t = Date.now(); Date.now() - t < 10_000; await tidur(1000)) if (!(await info()).tersambung) return 'WiFi diputus';
-	return 'Perintah putus sudah dikirim, tetapi Windows masih tersambung';
+	let terputus = false;
+	for (let t = Date.now(); Date.now() - t < 10_000; await tidur(1000)) if (!(await info()).tersambung) { terputus = true; break; }
+	if (!kembali) return terputus ? 'WiFi diputus' : 'Perintah putus sudah dikirim, tetapi Windows masih tersambung';
+	if (!terputus) throw new Error('WiFi tidak terputus dalam 10 detik');
+	await sambung(ssid);
+	for (let t = Date.now(); Date.now() - t < 60_000; await tidur(2000)) if (sudahCocok(await info())) return `WiFi diputus, lalu disambung lagi ke ${ssid} oleh program`;
+	throw new Error(`WiFi diputus, tetapi belum tersambung lagi ke ${ssid} setelah 60 detik. Sambungkan lewat ikon WiFi.`);
 }

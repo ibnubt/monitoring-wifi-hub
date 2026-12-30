@@ -9,6 +9,7 @@
 //   node minipc/tes.mjs --tanpa-pindah   ukur di jaringan yang sedang dipakai, tanpa pindah dan tanpa putus
 //   node minipc/tes.mjs --putaran 12:00  isi putaran laporan (bawaan: putaran terakhir yang sudah mulai hari ini)
 //   --percobaan 2 --awal Login            percobaan ke-2 di slot yang sama (dipakai jalan.mjs)
+//   --tetap-tersambung                    Windows: setelah diputus, WiFi disambung lagi (untuk mencoba di PC tanpa kabel LAN)
 // Kode keluar: 0 berhasil, 10 gagal di Connect, 11 Login, 12 Tes, 13 Kirim, 2 salah perintah.
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -184,7 +185,8 @@ if (!terkirim && !gagal_di) gagal_di = 'Kirim';
 await jalankan('Logout', async () => ({ lewat: true, ket: TANPA_PINDAH ? 'Dilewati (--tanpa-pindah)' : ENTERPRISE ? `Tidak perlu: login ${SSID} (802.1X) berakhir saat WiFi diputus` : 'Logout portal belum dibuat' }));
 
 if (TANPA_PINDAH) await jalankan('Disconnect', async () => ({ lewat: true, ket: 'Dilewati (--tanpa-pindah)' }));
-else await jalankan('Disconnect', () => wifi.putus({ ssid: SSID, sudahCocok: (i) => wifi.cocok(i, SSID, ENTERPRISE) }));
+// Mac selalu disambung lagi (laptop dipakai sehari-hari). Mini PC Windows dibiarkan terputus sampai slot berikutnya.
+else await jalankan('Disconnect', () => wifi.putus({ ssid: SSID, sudahCocok: (i) => wifi.cocok(i, SSID, ENTERPRISE), kembali: !WIN || ada('--tetap-tersambung') }));
 
 // ---------------------------------------------------------------- catatan dan ringkasan
 const total = Date.now() - mulai;
