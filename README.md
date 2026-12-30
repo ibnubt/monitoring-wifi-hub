@@ -24,7 +24,7 @@ Jadwal dan aturan ulang tersimpan di mini PC:
 - Gagal dua kali: dites lagi di putaran berikutnya. Kalau masih online, laporan gagal dikirim. Kalau tidak, catatannya menyusul bersama laporan putaran berikutnya.
 - Jam mini PC disamakan setiap kali login.
 
-Program di mini PC belum termasuk di sini.
+Program mini PC ada di folder [`minipc/`](minipc/README.md), lengkap dengan cara memasangnya di Windows.
 
 ## Status
 
