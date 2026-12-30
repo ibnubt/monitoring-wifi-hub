@@ -29,7 +29,7 @@ Satu mini PC sekitar 10 menit. Perintah diketik di **cmd** biasa, bukan administ
    ```bat
    C:\wifi-tes\minipc\pasang.cmd
    ```
-   Isi nomor lantai, Web app URL perantara (berakhiran `/exec`), dan token lantai dari Pengaturan Hub. Token boleh dikosongkan dulu kalau Hub belum jalan.
+   Isi nomor lantai, Web app URL perantara (berakhiran `/exec`), dan token lantai dari Pengaturan Hub. Token boleh dikosongkan dulu kalau Hub belum jalan. Laporannya menunggu di mini PC, lalu terkirim setelah token diisi dengan menjalankan `pasang.cmd` lagi (laporan paling lama 7 hari).
 
    Pemasang lalu:
    - mengecek profil PLN Net, izin lokasi, dan perantara,

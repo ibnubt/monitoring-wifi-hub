@@ -69,7 +69,15 @@ const jalan = () => new Promise((res) => {
 });
 const antrean = () => JSON.parse(readFileSync(join(dir, 'antrean.json'), 'utf8'));
 
-let r = await jalan();
+const tanpaToken = { ...env, TOKEN: '' };
+let r = await new Promise((res) => import('node:child_process').then(({ spawn }) => {
+	const p = spawn(process.execPath, [TES, '--tanpa-pindah', '--putaran', '08:30'], { env: tanpaToken }); let o = '';
+	p.stdout.on('data', (d) => (o += d)); p.on('close', (kode) => res({ kode, o }));
+}));
+cek('token kosong: tidak mengirim, laporan menunggu di antrean', r.kode === 0 && terima.length === 0 && antrean().length === 1 && /TOKEN belum diisi/.test(r.o), r.o);
+r = await jalan();
+cek('setelah token diisi: antrean lama ikut terkirim', terima.length === 2 && terima.every((x) => x.token === env.TOKEN), JSON.stringify(terima));
+terima.splice(0, 1);
 const l = terima[0];
 cek('tes berhasil, exit 0', r.kode === 0, r.o);
 cek('laporan terkirim dengan token', terima.length === 1 && l.token === env.TOKEN, JSON.stringify(terima));
@@ -87,7 +95,7 @@ cek('tes berikutnya mengirim antrean dulu, lalu laporan baru', r.kode === 0 && t
 writeFileSync(st, `#!/bin/sh\necho 'Do you accept the license? [type YES to accept]:'\nexit 1\n`);
 r = await jalan();
 cek('lisensi speedtest belum disetujui: kode 12, pesan jelas', r.kode === 12 && /Lisensi speedtest belum disetujui/.test(r.o) && terima.at(-1).gagal_di === 'Tes' && terima.at(-1).sinyal_dbm < 0, r.o);
-cek('catatan harian berisi 4 tes', readFileSync(join(dir, 'hasil', `${l.tanggal}.jsonl`), 'utf8').trim().split('\n').length === 4);
+cek('catatan harian berisi 5 tes', readFileSync(join(dir, 'hasil', `${l.tanggal}.jsonl`), 'utf8').trim().split('\n').length === 5);
 
 // jalan.mjs: tanpa LANTAI berhenti dengan pesan jelas; dengan LANTAI menjalankan tes dan menulis jalan.log.
 const jalanMjs = fileURLToPath(new URL('jalan.mjs', import.meta.url));

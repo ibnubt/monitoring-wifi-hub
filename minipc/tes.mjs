@@ -161,9 +161,11 @@ if (!gagal_di && !(await jalankan('Tes', async () => {
 const laporan = { tanggal: tgl(mulai), putaran, percobaan: PERCOBAAN, ...(AWAL ? { percobaan_awal_gagal_di: AWAL } : {}), waktu: iso(waktu ?? mulai), ...ukur, ip_lan: ipLan(nama), gagal_di };
 
 const terkirim = await jalankan('Kirim', async () => {
-	if (!E.RELAY_URL || !E.TOKEN) return { lewat: true, ket: 'RELAY_URL atau TOKEN di lantai.env masih kosong. Hasil hanya disimpan di folder hasil.' };
+	if (!E.RELAY_URL) return { lewat: true, ket: 'RELAY_URL di lantai.env masih kosong. Hasil hanya disimpan di folder hasil.' };
 	// Laporan lebih dari 7 hari tidak diterima Hub, jadi dibuang dari antrean.
 	const antrean = [...bacaAntrean().filter((l) => mulai - Date.parse(l.waktu) < 7 * HARI), laporan];
+	// Token baru bisa dibuat setelah Hub jalan. Sampai itu, laporan menunggu di antrean dan terkirim setelah token diisi.
+	if (!E.TOKEN) { writeFileSync(ANTREAN, JSON.stringify(antrean, null, 1)); return { lewat: true, ket: `TOKEN belum diisi. ${antrean.length} laporan menunggu di antrean, terkirim setelah token diisi lewat pasang.cmd.` }; }
 	if (gagal_di === 'Connect' || gagal_di === 'Login') { writeFileSync(ANTREAN, JSON.stringify(antrean, null, 1)); return { lewat: true, ket: `Tidak ada internet. ${antrean.length} laporan menunggu di antrean, dikirim bersama tes berikutnya.` }; }
 	let terkirim = 0;
 	try { for (const l of antrean) { await kirimRelay(l); terkirim++; } }

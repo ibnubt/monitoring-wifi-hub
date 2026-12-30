@@ -95,7 +95,7 @@ for (const [p, nama] of PUTARAN) {
 }
 
 console.log(`\nLantai ${lantai} terpasang. Jadwal tes mini PC ini (WIB):\n${jadwal.join('\n')}`);
-console.log(`  Perantara: ${relay ? 'terisi' : 'BELUM diisi, hasil hanya disimpan di mini PC'}. Token: ${token ? 'terisi' : 'BELUM diisi'}.`);
+console.log(`  Perantara: ${relay ? 'terisi' : 'BELUM diisi, hasil hanya disimpan di mini PC'}. Token: ${token ? 'terisi' : 'BELUM diisi, laporan menunggu di mini PC dan terkirim setelah token diisi (paling lama 7 hari)'}.`);
 console.log('  Token harus milik lantai yang sama, karena Hub menentukan lantai dari tokennya.');
 console.log('  Biarkan akun Windows ini tetap login. Layar boleh terkunci, tetapi jangan sign out.');
 if (masalah.length) console.log(`\nPerlu diperbaiki:\n${masalah.map((m) => `  - ${m}`).join('\n')}`);
